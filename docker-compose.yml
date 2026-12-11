@@ -1,0 +1,28 @@
+services:
+  vins-fusion:
+    build: .
+    image: vins-fusion:melodic
+    container_name: vins-fusion
+    hostname: vins-fusion
+    user: "${UID:-1000}:${GID:-1000}"
+    tty: true
+    stdin_open: true
+    network_mode: host
+    environment:
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+      - HOME=/tmp
+      - ROS_HOME=/tmp/.ros
+      # with host networking the container hostname does not resolve
+      - ROS_HOSTNAME=localhost
+    volumes:
+      # catkin workspace (build/, devel/, logs/) persisted on the host under ./ws (git-ignored)
+      - ./ws:/workspace/catkin_ws
+      - .:/workspace/catkin_ws/src/VINS-Fusion
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # Raw datasets (ROS1/ROS2 bags), read-only. Override with DATASETS=/path
+      - ${DATASETS:-${HOME}/soron-container/slam/datasets}:/datasets:ro
+      # Writable: converted bags and run results. Override with DATA=/path
+      - ${DATA:-${HOME}/datasets}:/data
+    devices:
+      - /dev/dri:/dev/dri
