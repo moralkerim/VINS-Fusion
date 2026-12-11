@@ -12,6 +12,9 @@
 #include "ros/ros.h"
 #include "globalOpt.h"
 #include <sensor_msgs/NavSatFix.h>
+#include <sensor_msgs/FluidPressure.h>
+#include <deque>
+#include <cmath>
 #include <nav_msgs/Odometry.h>
 #include <nav_msgs/Path.h>
 #include <eigen3/Eigen/Dense>
@@ -30,6 +33,15 @@ nav_msgs::Path *global_path;
 double last_vio_t = -1;
 std::queue<sensor_msgs::NavSatFixConstPtr> gpsQueue;
 std::mutex m_buf;
+std::string output_path;
+double baro_sigma;
+std::deque<std::pair<double, double>> baroQueue;  // (t, ISA altitude [m])
+
+/** ISA pressure altitude [m] from static pressure [Pa]; same constants as the ORB-SLAM3 ASL converter. */
+double isaAltitude(double pressure)
+{
+    return 44330.0 * (1.0 - std::pow(pressure / 101325.0, 0.190284));
+}
 
 void publish_car_model(double t, Eigen::Vector3d t_w_car, Eigen::Quaterniond q_w_car)
 {
@@ -78,6 +90,25 @@ void GPS_callback(const sensor_msgs::NavSatFixConstPtr &GPS_msg)
     m_buf.unlock();
 }
 
+void baro_callback(const sensor_msgs::FluidPressureConstPtr &baro_msg)
+{
+    m_buf.lock();
+    baroQueue.emplace_back(baro_msg->header.stamp.toSec(), isaAltitude(baro_msg->fluid_pressure));
+    m_buf.unlock();
+}
+
+/** Baro altitude linearly interpolated at t from the two readings around it (at most 0.2 s apart). */
+bool baroAt(double t, double &h)
+{
+    while (baroQueue.size() >= 2 && baroQueue[1].first <= t)
+        baroQueue.pop_front();
+    if (baroQueue.size() < 2 || baroQueue[0].first > t || baroQueue[1].first - baroQueue[0].first > 0.2)
+        return false;
+    double a = (t - baroQueue[0].first) / (baroQueue[1].first - baroQueue[0].first);
+    h = (1 - a) * baroQueue[0].second + a * baroQueue[1].second;
+    return true;
+}
+
 void vio_callback(const nav_msgs::Odometry::ConstPtr &pose_msg)
 {
     //printf("vio_callback! \n");
@@ -120,6 +151,9 @@ void vio_callback(const nav_msgs::Odometry::ConstPtr &pose_msg)
         else if(gps_t > t + 0.01)
             break;
     }
+    double h;
+    if (baroAt(t, h))
+        globalEstimator.inputBaro(t, h, baro_sigma);
     m_buf.unlock();
 
     Eigen::Vector3d global_t;
@@ -143,7 +177,7 @@ void vio_callback(const nav_msgs::Odometry::ConstPtr &pose_msg)
 
 
     // write result to file
-    std::ofstream foutC("/home/tony-ws1/output/vio_global.csv", ios::app);
+    std::ofstream foutC(output_path + "/vio_global.csv", ios::app);
     foutC.setf(ios::fixed, ios::floatfield);
     foutC.precision(0);
     foutC << pose_msg->header.stamp.toSec() * 1e9 << ",";
@@ -165,11 +199,23 @@ int main(int argc, char **argv)
 
     global_path = &globalEstimator.global_path;
 
+    bool use_baro;
+    std::string baro_topic;
+    n.param<std::string>("output_path", output_path, "/home/tony-ws1/output/");
+    n.param("use_baro", use_baro, false);
+    n.param<std::string>("baro_topic", baro_topic, "/baro0");
+    n.param("baro_sigma", baro_sigma, 1.0);
+
     ros::Subscriber sub_GPS = n.subscribe("/gps", 100, GPS_callback);
+    ros::Subscriber sub_baro;
+    if (use_baro)
+        sub_baro = n.subscribe(baro_topic, 1000, baro_callback);
     ros::Subscriber sub_vio = n.subscribe("/vins_estimator/odometry", 100, vio_callback);
     pub_global_path = n.advertise<nav_msgs::Path>("global_path", 100);
     pub_global_odometry = n.advertise<nav_msgs::Odometry>("global_odometry", 100);
     pub_car = n.advertise<visualization_msgs::MarkerArray>("car_model", 1000);
     ros::spin();
+    if (use_baro)
+        globalEstimator.saveGlobalPoses(output_path + "/vio_global_final.csv");
     return 0;
 }

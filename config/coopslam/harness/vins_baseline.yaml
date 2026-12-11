@@ -2,7 +2,8 @@
 # --eval-only: copy next to the runs and run in the orbslam3 container, e.g.
 #   pytools scripts/harness.py /data/runs/vins_fusion_baseline/harness.yaml --eval-only
 # Sequences and gt are the ones of the baro-paper tables (gazebo, gazebo_drift, insane, insane_multi).
-# Runs come from scripts/batch.py; vins_vio and vins_loop are the same runs before and after loop_fusion.
+# Runs come from scripts/batch.py; vins_vio and vins_loop are the same runs before and after loop_fusion;
+# vins_baro / vins_baro_online (batch.py --baro-sigma) are global_fusion with the barometer, smoothed / causal.
 out: /data/runs/vins_fusion_baseline
 n: 6
 jobs: 6
@@ -10,6 +11,8 @@ sigma_h: 1.0
 arms:
   - {name: vins_vio, exe: none, settings: none}
   - {name: vins_loop, exe: none, settings: none}
+  - {name: vins_baro, exe: none, settings: none}
+  - {name: vins_baro_online, exe: none, settings: none}
 sequences:
   - {name: urban_baro_loops, path: datasets/asl/gazebo/urban_baro_loops_crop, gt: "{path}/gt/gazebo.tum", max_gap: 0.1}
   - {name: urban_core_inj_drift_crop, path: datasets/asl/gazebo/urban_core_inj_drift_crop, gt: "{path}/gt/gazebo.tum", max_gap: 0.1}

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Run VINS-Fusion N times on one bag and lay the runs out like the ORB-SLAM3 harness.
 
-    python3 scripts/batch.py CONFIG.yaml BAG SEQ OUT [--n 6] [--jobs 3]
+    python3 scripts/batch.py CONFIG.yaml BAG SEQ OUT [--n 6] [--jobs 3] [--baro-sigma S]
 
 Each run goes to OUT/raw/SEQ/rI (run_bag.sh -l), then two harness arms are filled from it:
 OUT/vins_vio/SEQ/rI (sliding-window odometry) and OUT/vins_loop/SEQ/rI (after loop_fusion), each
-with f_run_world.txt, kf_run.txt, log.txt and metrics.json, so that on the ORB-SLAM3 side
+with f_run_world.txt, kf_run.txt, log.txt and metrics.json. --baro-sigma also runs global_fusion
+with the barometer and fills vins_baro (smoothed at the end) and vins_baro_online (causal). On the
+ORB-SLAM3 side
 `harness.py <config> --eval-only` scores them with the same traj_metrics code.
 
 A VINS failure reboots the estimator into a new world frame, like a new ORB-SLAM3 map. The run
@@ -46,9 +48,10 @@ def split(tum, seg_of, keep):
 
 
 def one(job):
-    cfg, bag, seq, out, i = job
+    cfg, bag, seq, out, i, sigma = job
     raw = os.path.join(out, "raw", seq, "r%d" % i)
-    rc = subprocess.call([os.path.join(HERE, "run_bag.sh"), "-l", cfg, bag, raw],
+    flags = ["-l"] + (["-g", str(sigma)] if sigma else [])
+    rc = subprocess.call([os.path.join(HERE, "run_bag.sh")] + flags + [cfg, bag, raw],
                          stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     seg_of = segments(os.path.join(raw, "vins.log")) if os.path.exists(os.path.join(raw, "vins.log")) else {}
     spans = {}
@@ -57,7 +60,11 @@ def one(job):
         spans[s] = (min(lo, t), max(hi, t))
     keep = max(spans, key=lambda s: spans[s][1] - spans[s][0]) if spans else 0
     loop = os.path.join(raw, "vio_loop.tum")
-    for arm, src in (("vins_vio", os.path.join(raw, "vio.tum")), ("vins_loop", loop)):
+    arms = [("vins_vio", os.path.join(raw, "vio.tum")), ("vins_loop", loop)]
+    if sigma:
+        arms += [("vins_baro", os.path.join(raw, "vio_global_final.tum")),
+                 ("vins_baro_online", os.path.join(raw, "vio_global.tum"))]
+    for arm, src in arms:
         d = os.path.join(out, arm, seq, "r%d" % i)
         os.makedirs(d, exist_ok=True)
         for name, path in (("f_run_world.txt", src), ("kf_run.txt", loop)):
@@ -78,8 +85,9 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--n", type=int, default=6)
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--baro-sigma", type=float, help="run global_fusion with the barometer, altitude sigma [m]")
     a = ap.parse_args()
-    jobs = [(os.path.abspath(a.config), os.path.abspath(a.bag), a.seq, os.path.abspath(a.out), i)
+    jobs = [(os.path.abspath(a.config), os.path.abspath(a.bag), a.seq, os.path.abspath(a.out), i, a.baro_sigma)
             for i in range(1, a.n + 1)]
     with ThreadPoolExecutor(a.jobs) as ex:
         list(ex.map(one, jobs))

@@ -58,3 +58,25 @@ defaults diverge on the vibrating PX4 IMU).
 Results 2026-12-11 (N=6, median, after loop closure): APE Gazebo loops 8.44 m, Gazebo drift
 17.9 m, mars_12 14.5 m, mars_3 2.26 m, mars_4 28.7 m, mars_11 diverged. Full table and comparison
 with ORB-SLAM3: CoopSLAM vault, `vins-fusion/README.md`.
+
+## Barometer in global_fusion (literature placement baseline)
+
+`global_fusion` can take the barometer instead of GPS (off by default; upstream GPS behaviour
+unchanged):
+
+    rosrun global_fusion global_fusion_node _use_baro:=true _baro_sigma:=1.0 _output_path:=OUT
+    # params: use_baro (false), baro_topic (/baro0, FluidPressure), baro_sigma (1.0 m),
+    #         output_path (upstream default /home/tony-ws1/output/)
+
+Each VIO pose gets an altitude-only factor, (t_z - z_datum - (h - h0)) / sigma with Huber(1.0),
+where h is ISA pressure altitude interpolated at the pose time and the first reading is the datum.
+With no GPS the first pose is held fixed (altitude leaves x, y and yaw free). Outputs:
+`vio_global.csv` (causal, per pose, as upstream) and, at shutdown, `vio_global_final.csv` (the
+final smoothed graph). `run_bag.sh -g SIGMA` / `batch.py --baro-sigma S` run it and add the arms
+`vins_baro` (final) and `vins_baro_online` (causal).
+
+Results 2026-12-11 (N=6, median, sigma 0.35 m Gazebo / 1.0 m INSANE), altitude RMSE / APE,
+odometry -> baro final: Gazebo loops 8.05 / 10.4 -> 0.061 / 7.6 m; Gazebo drift 1.35 / 17.8 ->
+0.32 / 17.4 m; mars_12 4.37 / 14.9 -> 0.96 / 14.5 m; mars_3 0.92 / 1.78 -> 0.65 / 1.83 m;
+mars_4 3.31 / 30.3 -> 0.89 / 30.2 m; mars_11 diverged (altitude 1418 -> 3.5 m). Height is fixed,
+scale and horizontal error are not.

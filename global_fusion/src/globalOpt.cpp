@@ -11,11 +11,13 @@
 
 #include "globalOpt.h"
 #include "Factors.h"
+#include <fstream>
 
 GlobalOptimization::GlobalOptimization()
 {
 	initGPS = false;
     newGPS = false;
+    initBaro = false;
 	WGPS_T_WVIO = Eigen::Matrix4d::Identity();
     threadOpt = std::thread(&GlobalOptimization::optimize, this);
 }
@@ -87,6 +89,45 @@ void GlobalOptimization::inputGPS(double t, double latitude, double longitude, d
 
 }
 
+void GlobalOptimization::inputBaro(double t, double h, double sigma)
+{
+    mPoseMap.lock();
+    map<double, vector<double>>::iterator it = globalPoseMap.find(t);
+    if (it != globalPoseMap.end())
+    {
+        if (!initBaro)
+        {
+            baroDatumH = h;
+            baroDatumZ = it->second[2];
+            initBaro = true;
+        }
+        baroAltitudeMap[t] = vector<double>{baroDatumZ + h - baroDatumH, sigma};
+        newGPS = true;
+    }
+    mPoseMap.unlock();
+}
+
+void GlobalOptimization::saveGlobalPoses(const std::string &path)
+{
+    if (newGPS)
+    {
+        newGPS = false;
+        optimizeOnce();
+    }
+    mPoseMap.lock();
+    std::ofstream f(path);
+    f.setf(ios::fixed, ios::floatfield);
+    for (map<double, vector<double>>::iterator it = globalPoseMap.begin(); it != globalPoseMap.end(); it++)
+    {
+        f.precision(0);
+        f << it->first * 1e9 << ",";
+        f.precision(5);
+        f << it->second[0] << "," << it->second[1] << "," << it->second[2] << "," << it->second[3] << ","
+          << it->second[4] << "," << it->second[5] << "," << it->second[6] << endl;
+    }
+    mPoseMap.unlock();
+}
+
 void GlobalOptimization::optimize()
 {
     while(true)
@@ -94,6 +135,16 @@ void GlobalOptimization::optimize()
         if(newGPS)
         {
             newGPS = false;
+            optimizeOnce();
+        }
+        std::chrono::milliseconds dura(2000);
+        std::this_thread::sleep_for(dura);
+    }
+}
+
+void GlobalOptimization::optimizeOnce()
+{
+        {
             printf("global optimization\n");
             TicToc globalOptimizationTime;
 
@@ -209,7 +260,17 @@ void GlobalOptimization::optimize()
                         << std::endl;
                     */
                 }
+                map<double, vector<double>>::iterator iterBaro = baroAltitudeMap.find(t);
+                if (iterBaro != baroAltitudeMap.end())
+                    problem.AddResidualBlock(AltitudeError::Create(iterBaro->second[0], iterBaro->second[1]),
+                                             loss_function, t_array[i]);
 
+            }
+            // altitude alone leaves x, y and yaw free: hold the first pose as the gauge
+            if (GPSPositionMap.empty() && length > 0)
+            {
+                problem.SetParameterBlockConstant(q_array[0]);
+                problem.SetParameterBlockConstant(t_array[0]);
             }
             //mPoseMap.unlock();
             ceres::Solve(options, &problem, &summary);
@@ -241,10 +302,6 @@ void GlobalOptimization::optimize()
             //printf("global time %f \n", globalOptimizationTime.toc());
             mPoseMap.unlock();
         }
-        std::chrono::milliseconds dura(2000);
-        std::this_thread::sleep_for(dura);
-    }
-	return;
 }
 
 

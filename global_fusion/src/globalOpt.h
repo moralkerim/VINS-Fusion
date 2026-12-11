@@ -32,18 +32,27 @@ public:
 	~GlobalOptimization();
 	void inputGPS(double t, double latitude, double longitude, double altitude, double posAccuracy);
 	void inputOdom(double t, Eigen::Vector3d OdomP, Eigen::Quaterniond OdomQ);
+	/** Barometric altitude h [m] at VIO time t; the first reading is the datum, placed at that pose's z. */
+	void inputBaro(double t, double h, double sigma);
+	/** Runs one more optimization if new measurements arrived, then writes every global pose (t_ns,x,y,z,qw,qx,qy,qz). */
+	void saveGlobalPoses(const std::string &path);
 	void getGlobalOdom(Eigen::Vector3d &odomP, Eigen::Quaterniond &odomQ);
 	nav_msgs::Path global_path;
 
 private:
 	void GPS2XYZ(double latitude, double longitude, double altitude, double* xyz);
 	void optimize();
+	void optimizeOnce();
 	void updateGlobalPath();
 
 	// format t, tx,ty,tz,qw,qx,qy,qz
 	map<double, vector<double>> localPoseMap;
 	map<double, vector<double>> globalPoseMap;
 	map<double, vector<double>> GPSPositionMap;
+	// t -> {z target in the global frame, sigma}
+	map<double, vector<double>> baroAltitudeMap;
+	bool initBaro;
+	double baroDatumH, baroDatumZ;
 	bool initGPS;
 	bool newGPS;
 	GeographicLib::LocalCartesian geoConverter;

@@ -49,6 +49,26 @@ struct TError
 
 };
 
+/** Altitude-only factor (barometer): residual (t_z - z) / sigma on the global position, metres. */
+struct AltitudeError
+{
+	AltitudeError(double z, double sigma) : z(z), sigma(sigma) {}
+
+	template <typename T>
+	bool operator()(const T* tj, T* residuals) const
+	{
+		residuals[0] = (tj[2] - T(z)) / T(sigma);
+		return true;
+	}
+
+	static ceres::CostFunction* Create(const double z, const double sigma)
+	{
+	  return (new ceres::AutoDiffCostFunction<AltitudeError, 1, 3>(new AltitudeError(z, sigma)));
+	}
+
+	double z, sigma;
+};
+
 struct RelativeRTError
 {
 	RelativeRTError(double t_x, double t_y, double t_z, 
