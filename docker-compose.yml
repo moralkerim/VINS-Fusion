@@ -24,5 +24,7 @@ services:
       - ${DATASETS:-${HOME}/soron-container/slam/datasets}:/datasets:ro
       # Writable: converted bags and run results. Override with DATA=/path
       - ${DATA:-${HOME}/datasets}:/data
+      # ASL folders converted for ORB-SLAM3, read-only: same input for both systems. Override with ASL=/path
+      - ${ASL:-${HOME}/ORB_SLAM3/datasets/asl}:/asl:ro
     devices:
       - /dev/dri:/dev/dri

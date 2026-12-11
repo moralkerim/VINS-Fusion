@@ -37,7 +37,7 @@ trap 'kill "${PIDS[@]}" 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 for i in $(seq 100); do rostopic list >/dev/null 2>&1 && break; sleep 0.2; done
 rostopic list >/dev/null 2>&1 || { echo "roscore did not start, see $OUT/roscore.log" >&2; exit 1; }
 
-rosrun vins vins_node "$RUNCFG" >"$OUT/vins.log" 2>&1 & PIDS+=($!)
+stdbuf -oL -eL rosrun vins vins_node "$RUNCFG" >"$OUT/vins.log" 2>&1 & PIDS+=($!)
 if [ $LOOP -eq 1 ]; then
   rosrun loop_fusion loop_fusion_node "$RUNCFG" >"$OUT/loop.log" 2>&1 & PIDS+=($!)
 fi

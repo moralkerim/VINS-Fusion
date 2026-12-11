@@ -1,0 +1,19 @@
+# ORB-SLAM3 harness config (moralkerim/ORB_SLAM3 scripts/harness.py) to score VINS-Fusion runs with
+# --eval-only: copy next to the runs and run in the orbslam3 container, e.g.
+#   pytools scripts/harness.py /data/runs/vins_fusion_baseline/harness.yaml --eval-only
+# Sequences and gt are the ones of the baro-paper tables (gazebo, gazebo_drift, insane, insane_multi).
+# Runs come from scripts/batch.py; vins_vio and vins_loop are the same runs before and after loop_fusion.
+out: /data/runs/vins_fusion_baseline
+n: 6
+jobs: 6
+sigma_h: 1.0
+arms:
+  - {name: vins_vio, exe: none, settings: none}
+  - {name: vins_loop, exe: none, settings: none}
+sequences:
+  - {name: urban_baro_loops, path: datasets/asl/gazebo/urban_baro_loops_crop, gt: "{path}/gt/gazebo.tum", max_gap: 0.1}
+  - {name: urban_core_inj_drift_crop, path: datasets/asl/gazebo/urban_core_inj_drift_crop, gt: "{path}/gt/gazebo.tum", max_gap: 0.1}
+  - {name: mars_12_fov, path: datasets/asl/insane/mars_12_fov, gt: "{path}/gt/rtk.tum", max_gap: 0.05}
+  - {name: mars_3_fov, path: datasets/asl/insane/mars_3_fov, gt: "{path}/gt/rtk.tum", max_gap: 0.05}
+  - {name: mars_4_fov, path: datasets/asl/insane/mars_4_fov, gt: "{path}/gt/rtk.tum", max_gap: 0.05}
+  - {name: mars_11_fov, path: datasets/asl/insane/mars_11_fov, gt: "{path}/gt/rtk.tum", max_gap: 0.05}
